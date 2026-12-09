@@ -82,6 +82,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .days i{font-style:normal;text-align:center;font-size:12px;font-weight:700;padding:8px 0 6px;border-radius:12px;background:rgba(0,0,0,.25);color:var(--dim);display:flex;flex-direction:column;gap:2px;align-items:center}
 .days i span{font-size:10px;font-weight:500}
 .days i.on{background:rgba(111,240,168,.16);color:var(--mint)}
+.days .gi{width:18px;height:18px;color:#ffd34d}.days i.now .gi{color:#7a3d00}.days .coin{width:14px;height:14px}.days .gch{font-size:11px}.days i.next{outline:2px dashed #ffd34d;color:#ffd34d}#claim:disabled{filter:saturate(.3);opacity:.85}#daily[hidden]{display:none!important}
+.boss .boardWrap{filter:drop-shadow(0 0 18px rgba(255,77,109,.55))}.ribbon.boss{background:linear-gradient(180deg,#ff7a8a,#d8243f);color:#fff}.wsPill{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:999px;background:rgba(255,140,60,.18);color:#ffb26b;font-weight:800;font-size:13px}
 .days i.now{background:linear-gradient(180deg,#ffe98a,#ffc928);color:#4a2600;box-shadow:0 0 16px rgba(255,201,40,.5)}
 .mis{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:15px;font-weight:600}
 .mis .bar{grid-column:1/-1;height:8px;border-radius:5px;background:rgba(0,0,0,.35);overflow:hidden}
@@ -358,7 +360,7 @@ input.txt:focus{outline:2px solid var(--gold)}
     <div class="panel" id="daily" hidden>
       <div class="line"><h3>Daily Gift</h3><span class="tagpill">Streak: <span id="dayN">1</span></span></div>
       <div class="days" id="days"></div>
-      <button class="btn b-gold" id="claim">Claim <span class="tagpill" style="background:rgba(0,0,0,.15)"><span class="coin"></span>+<span id="dayR">20</span></span></button>
+      <button class="btn b-gold" id="claim">Claim</button><p class="small" id="giftNext" style="text-align:center;margin:0"></p>
     </div>
     <div class="panel">
       <div class="line"><h3>Today’s Missions</h3><span class="small" id="misSum"></span></div>
@@ -561,8 +563,8 @@ function sfx(kind,n){if(S.mute)return;n=n||0;
  else if(kind==='crack'){tone(mf(50),'square',.05,.1);tone(mf(43),'sawtooth',.03,.15,.005,.02)}}
 const tap=()=>sfx('tap');
 function vib(ms){if(!S.vib)return;try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
-const PROG=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]];let mStep=0;
-function musicTick(){if(!S.music||document.hidden)return;const ch=PROG[mStep++%4];ch.forEach((m,i)=>tone(mf(m-12),'triangle',.022,3.2,.9,i*.04));tone(mf(ch[0]-24),'sine',.04,3,.8);
+const PROG=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]],PROGB=[[57,60,64],[56,59,64],[53,57,60],[52,56,59]];let mStep=0;
+function musicTick(){if(!S.music||document.hidden)return;const ch=(mode==='level'&&L&&L.boss&&!$('game').hidden?PROGB:PROG)[mStep++%4];ch.forEach((m,i)=>tone(mf(m-12),'triangle',.022,3.2,.9,i*.04));tone(mf(ch[0]-24),'sine',.04,3,.8);
  for(let k=0;k<2;k++)if(Math.random()<.65)tone(mf(ch[Math.random()*3|0]+12+(Math.random()<.4?12:0)),'sine',.018,1.4,.02,.4+Math.random()*2.2)}
 function music(){clearInterval(musicT);musicT=null;if(!S.music||!actx())return;try{AC.resume()}catch(e){}musicTick();musicT=setInterval(musicTick,3000)}
 let started=false;document.addEventListener('pointerdown',()=>{if(started)return;started=true;actx();if(AC&&AC.state==='suspended')AC.resume();music()},true);
@@ -577,10 +579,24 @@ function drawBg(t){bx.clearRect(0,0,BW,BH);const mg=bx.createRadialGradient(BW*.
  bx.globalAlpha=1}
 
 /* ---------- daily bonus and missions ---------- */
-const DR=[5,8,10,12,15,20,40];
-const nextStreak=()=>S.last===yest()?S.streak+1:1;
-function daily(){const d=$('daily');if(S.last===today()){d.hidden=true;return}const st=nextStreak(),ix=(st-1)%7;$('dayN').textContent=st;$('dayR').textContent=DR[ix];$('days').innerHTML=DR.map((r,i)=>`<i class="${i<ix?'on':i===ix?'now':''}"><span>Day ${i+1}</span>${r}</i>`).join('');d.hidden=false}
-$('claim').onclick=()=>{const st=nextStreak(),r=DR[(st-1)%7];S.streak=st;S.last=today();S.stat.maxStr=Math.max(S.stat.maxStr,st);S.coins+=r;save();hud();daily();sfx('coin');vib(30);toast('+'+r+' coins. See you tomorrow!')};
+const DG=[{c:20},{b:'hammer'},{c:30},{b:'shuffle'},{c:40},{b:'lantern'},{c:100,all:1}],DAY=864e5;
+if(S.giftAt===undefined)S.giftAt=S.last===today()?Date.now():0;
+const giftReady=()=>!S.giftAt||Date.now()-S.giftAt>=DAY;
+const giftStreak=()=>S.giftAt&&Date.now()-S.giftAt<2*DAY?(S.streak||0)+1:1;
+const bIc=k=>`<svg class="gi"><use href="#i-${k}"/></svg>`;
+const giftHtml=x=>x.all?`<b class="gch">Chest</b>`:x.c?`<span class="coin"></span>${x.c}`:bIc(x.b);
+const giftName=x=>x.all?x.c+' coins and one of every booster':x.c?x.c+' coins':'1 '+BO[x.b].n.toLowerCase();
+const hms=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=t/3600|0,m=(t%3600)/60|0,s2=t%60;return h+':'+String(m).padStart(2,'0')+':'+String(s2).padStart(2,'0')};
+function daily(){const d=$('daily');d.hidden=false;const ready=giftReady(),st=ready?giftStreak():(S.streak||1),cur=(st-1)%7,nx=ready?cur:st%7;
+ $('dayN').textContent=st;
+ $('days').innerHTML=DG.map((x,i)=>`<i class="${ready?(i<cur?'on':i===cur?'now':''):(i<=cur&&nx!==0?'on':i===nx?'next':'')}"><span>Day ${i+1}</span>${giftHtml(x)}</i>`).join('');
+ const c=$('claim');c.disabled=!ready;
+ c.innerHTML=ready?`Claim: ${giftName(DG[cur])}`:`Next gift in <b id="giftT">${hms(S.giftAt+DAY-Date.now())}</b>`;
+ $('giftNext').innerHTML=ready?'Come back every day. Miss a day and the streak starts over.':`Tomorrow: <b>${giftName(DG[nx])}</b>. Come back within 48 hours to keep your streak.`}
+setInterval(()=>{const e=$('giftT');if(!e)return;if(giftReady()){daily();return}e.textContent=hms(S.giftAt+DAY-Date.now())},1000);
+$('claim').onclick=()=>{if(!giftReady()){toast('Your next gift isn’t ready yet');return}const st=giftStreak(),x=DG[(st-1)%7];S.streak=st;S.giftAt=Date.now();S.last=today();S.stat.maxStr=Math.max(S.stat.maxStr,st);
+ if(x.c)S.coins+=x.c;if(x.b)S.boost[x.b]=(S.boost[x.b]||0)+1;if(x.all)for(const k of['hammer','shuffle','lantern'])S.boost[k]=(S.boost[k]||0)+1;
+ save();hud();daily();sfx('coin');vib(30);toast('You got '+giftName(x)+'! See you tomorrow.')};
 const MP=[{id:'ch7',t:'Chain of 7 or more',n:1},{id:'play',t:'Play 3 rounds or levels',n:3},{id:'pieces',t:'Clear 150 fireflies',n:150},{id:'stars',t:'Collect 4 stars on the journey',n:4},{id:'special',t:'Make 2 lanterns',n:2},{id:'quick',t:'Score 2,500 in the 1-Minute Challenge',n:1},{id:'obst',t:'Break or clear 15 obstacles',n:15}];
 function misToday(){const t=today();if(!S.mis||S.mis.day!==t||!S.mis.ids.every(i=>MP.some(m=>m.id===i))){const r=rng(t.split('-').reduce((a,b)=>a*37+ +b,7)),pool=MP.slice(),pick=[];while(pick.length<3)pick.push(pool.splice(r()*pool.length|0,1)[0].id);S.mis={day:t,ids:pick,p:{},bonus:false};save()}return S.mis}
 function mission(id,amt){const m=misToday();if(!m.ids.includes(id))return;const d=MP.find(x=>x.id===id),was=m.p[id]||0;if(was>=d.n)return;m.p[id]=Math.min(d.n,was+amt);if(m.p[id]>=d.n){S.coins+=10;toast('Mission complete: '+d.t+' · +10');if(!m.bonus&&m.ids.every(i=>(m.p[i]||0)>=MP.find(x=>x.id===i).n)){m.bonus=true;S.coins+=25;drawCards(1);setTimeout(()=>toast('All daily missions! +25 coins and a card'),2400)}hud()}save()}
@@ -588,7 +604,7 @@ function renderMis(){const m=misToday();let done=0;$('mis').innerHTML=m.ids.map(
 
 /* ---------- levels ---------- */
 /* moves per level: a strong simulated player's 75th percentile over 40 boards + 4 spare moves (+6 in levels 1-5) */
-const MV=[14,15,17,15,23,18,11,20,20,13,21,13,14,20,14,15,21,24,16,22,13,18,22,12,19,23,15,35,26,14,20,24,17,12,26,16,22,30,18,22,27,12,22,14,16,26,31,27,26,30,13,27,33,16,27,32,13,42,35,17];
+const MV=[14,15,17,15,23,18,11,20,20,17,21,13,14,20,14,15,21,24,16,22,13,18,22,12,19,23,15,35,26,15,20,24,17,12,26,16,22,30,18,26,27,12,22,14,16,26,31,27,26,30,13,27,33,16,27,32,13,42,35,22];
 const chIdx=i=>Math.floor((i-1)/10);
 const GPRE=['Whispering','Silver','Hidden','Ember','Crystal','Moonlit','Ancient','Starlit','Velvet','Glimmering','Sleeping','Golden'];
 const GPOST=['Meadow','Canyon','Thicket','Lake','Peaks','Grove'];
@@ -601,13 +617,14 @@ function chOf(ci){if(ci<6)return CH[ci];const r=rng(ci*131+7),b=ci%6,ob=GOBP[b][
    Spare moves on top of what a strong player needs: easy 7, medium 5, hard 4, very hard 3. */
 const TIERK=[0,1,1,2,0,1,2,1,3,2],SPARE=[7,5,4,3],GOALK=['score','collect','seed','ice','score','shadow','ice','collect','seed','ice'],OBK=[2,4,5,7,1,4,7,5,9,8];
 /* MVG: moves a strong simulated player needs (75th percentile of 40 boards) for generated levels 61-500 */
-const MVG=[17,22,38,10,16,9,10,27,32,13,17,26,24,12,19,10,16,25,36,11,16,24,30,13,19,8,11,25,35,13,17,24,22,13,17,8,13,24,28,14,18,25,28,10,19,10,18,25,36,10,16,24,35,12,17,8,11,24,33,10,19,26,36,12,19,9,10,27,31,14,19,24,28,12,19,13,18,24,33,10,17,26,28,11,16,12,9,25,35,10,20,25,22,11,19,8,13,26,29,12,20,26,35,10,19,7,14,24,35,10,20,24,31,10,20,11,11,29,25,13,21,25,27,10,19,13,11,27,39,13,20,26,29,8,20,9,15,27,38,13,19,26,38,9,20,10,11,28,34,9,21,25,27,13,21,10,11,28,33,12,20,27,32,11,20,11,11,27,30,12,20,26,29,10,23,12,9,30,36,11,22,29,32,11,17,12,11,30,37,12,22,27,25,11,20,11,13,26,33,12,21,27,31,9,19,9,10,29,33,11,20,28,34,11,21,10,11,28,37,11,22,28,37,11,22,10,12,29,29,15,21,28,32,11,21,13,10,30,37,14,18,29,29,12,20,11,10,29,30,9,21,28,28,11,20,12,13,30,31,11,20,27,33,11,20,10,11,29,36,11,24,30,29,13,24,10,13,28,28,12,21,28,39,14,19,10,15,28,40,10,20,30,40,10,21,14,11,30,37,11,22,28,34,11,21,10,10,29,29,10,22,28,32,13,21,10,16,28,35,10,21,28,28,9,21,11,14,29,21,9,20,30,29,13,24,11,12,27,23,11,20,27,32,14,21,11,11,28,26,13,23,29,38,10,21,10,11,29,39,12,19,28,34,8,21,12,11,26,30,11,21,29,29,7,19,11,9,29,25,12,21,26,28,10,23,11,11,28,33,11,21,29,29,11,21,10,13,29,37,13,21,27,30,12,21,11,10,27,38,12,22,29,27,11,22,10,11,28,39,9,21,29,32,10,20,11,8,28,25,12,19,28,30,10,21,11,14,29,42,12];
+const MVG=[17,22,38,10,16,9,10,27,32,15,17,26,24,12,19,10,16,25,36,15,16,24,30,13,19,8,11,25,35,14,17,24,22,13,17,8,13,24,28,18,18,25,28,10,19,10,18,25,36,17,16,24,35,12,17,8,11,24,33,17,19,26,36,12,19,9,10,27,31,17,19,24,28,12,19,13,18,24,33,16,17,26,28,11,16,12,9,25,35,17,20,25,22,11,19,8,13,26,29,16,20,26,35,10,19,7,14,24,35,17,20,24,31,10,20,11,11,29,25,15,21,25,27,10,19,13,11,27,39,16,20,26,29,8,20,9,15,27,38,16,19,26,38,9,20,10,11,28,34,15,21,25,27,13,21,10,11,28,33,17,20,27,32,11,20,11,11,27,30,18,20,26,29,10,23,12,9,30,36,16,22,29,32,11,17,12,11,30,37,15,22,27,25,11,20,11,13,26,33,16,21,27,31,9,19,9,10,29,33,17,20,28,34,11,21,10,11,28,37,18,22,28,37,11,22,10,12,29,29,16,21,28,32,11,21,13,10,30,37,17,18,29,29,12,20,11,10,29,30,16,21,28,28,11,20,12,13,30,31,17,20,27,33,11,20,10,11,29,36,17,24,30,29,13,24,10,13,28,28,18,21,28,39,14,19,10,15,28,40,17,20,30,40,10,21,14,11,30,37,18,22,28,34,11,21,10,10,29,29,18,22,28,32,13,21,10,16,28,35,19,21,28,28,9,21,11,14,29,21,17,20,30,29,13,24,11,12,27,23,19,20,27,32,14,21,11,11,28,26,17,23,29,38,10,21,10,11,29,39,16,19,28,34,8,21,12,11,26,30,17,21,29,29,7,19,11,9,29,25,19,21,26,28,10,23,11,11,28,33,16,21,29,29,11,21,10,13,29,37,19,21,27,30,12,21,11,10,27,38,19,22,29,27,11,22,10,11,28,39,17,21,29,32,10,20,11,8,28,25,17,19,28,30,10,21,11,14,29,42,17];
 function level(i){const ci=chIdx(i),ch=chOf(ci),gen=i>BASE,kq=(i-1)%10,T=gen?TIERK[kq]:0,e=gen?Math.round(34+T*7+Math.min(1,(i-BASE)/240)*16):i,nc=i<=4?4:5,r=rng(i*977+13),g={};
  let obs=ch.ob==='mix'?['stone','web','fog'][i%3]:ch.ob==='stone2'?(i%2?'stone2':'web'):ch.ob;
  let t=gen?GOALK[kq]:i<=2?'score':(i>=8&&i%10===8)?'seed':(i>=24&&i%10===4)?'shadow':['ice','score','collect'][i%3];
  if(t==='ice'&&obs)t=obs==='stone2'?'stone':obs;
  if(t==='score')g.score=Math.round((2000+e*120)/50)*50;
  if(t==='collect'){const a=i%nc,b=(i+2)%nc;g.col={[a]:14+Math.round(e*.35)};if(e>=11)g.col[b]=8+Math.round(e*.3)}
+ const boss=i%10===0;if(boss){if(t==='score'){const a=(i+1)%nc;g.col={[a]:12+Math.round(e*.3)}}else if(t!=='collect')g.score=Math.round((1200+e*70)/50)*50;else g.score=Math.round((1500+e*80)/50)*50}
  if(t==='seed')g.seed=Math.min(4,2+Math.floor(e/25));if(t==='shadow')g.shadow=1;if(t==='ice')g.ice=1;if(t==='stone')g.stone=1;if(t==='web')g.web=1;if(t==='fog')g.fog=1;
  const lay={ice:null,fog:null,stone:[],web:[],seed:[],shadow:null},k=gen?OBK[kq]:i%10,used=new Set();
  const pick=(n,rows)=>{const out=[];let guard=0;while(out.length<n&&guard++<500){const a=rows[0]+(r()*(rows[1]-rows[0]+1)|0),b=r()*6|0,id=a*6+b;if(used.has(id))continue;used.add(id);out.push([a,b])}return out};
@@ -619,9 +636,9 @@ function level(i){const ci=chIdx(i),ch=chOf(ci),gen=i>BASE,kq=(i-1)%10,T=gen?TIE
  if(t==='shadow'){lay.shadow=Array.from({length:7},()=>Array(6).fill(0));const n=Math.min(16,4+Math.round(e*.15));let rr=4+(r()*3|0),cc=r()*6|0,c2=0,guard=0;while(c2<n&&guard++<300){if(!lay.shadow[rr][cc]){lay.shadow[rr][cc]=1;c2++}const d=[[1,0],[-1,0],[0,1],[0,-1]][r()*4|0];rr=Math.max(2,Math.min(6,rr+d[0]));cc=Math.max(0,Math.min(5,cc+d[1]))}}
  if(ci%6===5&&obs!=='stone')lay.stone=lay.stone.concat(pick(3,[3,6]).map(([a,b])=>[a,b,1]));
  const mv=(gen?(MVG[i-BASE-1]||Math.round(14+e*.3))+SPARE[T]:MV[i-1])+(t==='shadow'?3:0);
- return{i,ci,nc,t,obs,mv,g,lay,T}}
+ return{i,ci,nc,t,obs,mv,g,lay,T,boss}}
 const GT={score:L=>'Score '+fmt(L.g.score)+' points',ice:()=>'Break all the ice',stone:()=>'Break all the stones',web:()=>'Free all the fireflies from the webs',fog:()=>'Clear all the fog',seed:L=>'Bring '+L.g.seed+' glow seeds down to the bottom',shadow:()=>'Clean all the shadow before it spreads',collect:L=>'Collect '+Object.entries(L.g.col).map(([k,n])=>n+' '+CN[k]).join(' and ')};
-const goalText=L=>GT[L.t](L);
+const goalText=L=>GT[L.t](L)+(L.boss?(L.t==='score'?' and collect the colour shown':L.g.score?' and score '+fmt(L.g.score)+' points':''):'');
 function worldSvg(W0,H0,GAP,px,NCH){
  const r=rng(11),it=[],occ=[],f=n=>(+n).toFixed(1);
  const B=c=>{let y1=H0-120-(c*10+9.5)*GAP,y2=H0-120-(c*10-.5)*GAP;if(c===0)y2=H0;if(c===NCH-1)y1=0;return[y1,y2]};
@@ -715,7 +732,7 @@ function goalChips(L,live){const sk=skin(),h=[];const ok=v=>v<=0?' ok':'';
  return h.join('')}
 function obsArt(type){return`<div class="obsArt"><svg width="110" height="110" viewBox="0 0 24 24"><use href="#o-${type==='stone2'?'stone':type==='mix'?'web':type}"/></svg></div>`}
 function intro(i){const L=level(i),ch=chOf(L.ci);
- const go=()=>dlg(`<div class="ribbon">Level ${i}</div><p class="lead">${goalText(L)}</p><div class="goalBig">${goalChips(L,false)}</div><p class="lead" style="font-weight:800;color:var(--ink)">${L.mv} moves</p><p class="small" style="text-align:center">${L.i>BASE?['<b>Breather level.</b> ','','<b>Hard level.</b> ','<b>Super hard level!</b> '][L.T]:''}Not much room for mistakes. 1 move left = 2 stars, 3 left = 3 stars${i%10===0?'. A treasure chest awaits at the end of this level!':''}</p>`,[{t:'<svg><use href="#i-play"/></svg>Let’s go',c:'b-coral big',f:()=>start('level',i)},{t:'Back'}]);
+ const go=()=>dlg(`<div class="ribbon${L.boss?' boss':''}">${L.boss?'Boss level '+i:'Level '+i}</div><p class="lead">${goalText(L)}</p><div class="goalBig">${goalChips(L,false)}</div><p class="lead" style="font-weight:800;color:var(--ink)">${L.mv+helpMv(i)} moves</p>${wsText()}<p class="small" style="text-align:center">${L.i>BASE?['<b>Breather level.</b> ','','<b>Hard level.</b> ','<b>Super hard level!</b> '][L.T]:''}Not much room for mistakes. 1 move left = 2 stars, 3 left = 3 stars${L.boss?'. Two goals at once! Beat the boss for a big treasure chest.':''}</p>`,[{t:'<svg><use href="#i-play"/></svg>Let’s go',c:'b-coral big',f:()=>start('level',i)},{t:'Back'}]);
  const NEWG={seed:['Glow Seeds','Seeds can’t be chained or blasted. Clear the fireflies under a seed so it falls. When it reaches the bottom row, it’s home!'],shadow:['Shadow','Shadow sits under fireflies. Clear a firefly on a shadow tile to clean it. Careful: every move that doesn’t clean any shadow, it spreads to one more tile!']};
  if(NEWG[L.t]&&!S.seen['g_'+L.t]){S.seen['g_'+L.t]=1;save();dlg(`<div class="ribbon gold">New goal</div><div class="obsArt"><svg width="110" height="110" viewBox="0 0 24 24"><use href="#o-${L.t}"/></svg></div><h2>${NEWG[L.t][0]}</h2><p class="lead">${NEWG[L.t][1]}</p>`,[{t:'Got it',c:'b-gold',f:go}]);return}
  if(i===3&&!S.seen.shapes){S.seen.shapes=1;save();dlg(`<div class="ribbon gold">Chain shapes</div>${shapesHtml()}`,[{t:'Got it',c:'b-gold',f:go}]);return}
@@ -799,7 +816,7 @@ function goalDone(){if(!L)return false;if(L.g.score&&score<L.g.score)return fals
 function renderHud(){$('score').textContent=fmt(score);
  if(mode==='quick'){$('goals').innerHTML=`<span class="chip">Best this week: ${fmt(S.wk===wkKey()?S.wkBest:0)}</span>`;$('glabel').textContent='1-Minute Challenge';return}
  $('time').textContent=moves;$('movesB').classList.toggle('low',moves<=3);$('glabel').textContent='Goal';
- $('tbar').style.width=(L.g.score?Math.min(100,score/L.g.score*100):Math.min(100,goalProgress()*100))+'%';
+ $('tbar').style.width=Math.min(100,(L.boss&&L.g.score?(Math.min(1,score/L.g.score)+goalProgress())/2:L.g.score?score/L.g.score:goalProgress())*100)+'%';
  $('goals').innerHTML=goalChips(L,true)}
 function goalProgress(){let tot=0,left=0;if(L.g.col)for(const k in L.g.col){tot+=L.g.col[k];left+=Math.max(0,gp.col[k])}if(L.g.ice){tot+=L.lay.ice.flat().reduce((a,b)=>a+b,0);left+=iceLeft()}if(L.g.stone){tot+=L.lay.stone.reduce((a,s)=>a+s[2],0);left+=cnt((r,c)=>g[r][c]&&g[r][c].k===-1?g[r][c].hp:0)}if(L.g.seed){tot+=L.g.seed;left+=Math.max(0,gp.seed)}if(L.g.shadow){tot+=L.lay.shadow.flat().reduce((a,b)=>a+b,0);left+=shadowLeft()}if(L.g.web){tot+=L.lay.web.length;left+=websLeft()}if(L.g.fog){tot+=L.lay.fog.flat().reduce((a,b)=>a+b,0);left+=fogLeft()}return tot?1-left/tot:0}
 /* boosters */
@@ -905,25 +922,34 @@ function start(m,i){if(needAd&&!S.noAds){needAd=false;showAd(3,()=>begin(m,i))}e
 function findTut(){for(let r=R-1;r>=0;r--)for(let c=0;c<C;c++){if(!chainable(r,c))continue;const k=g[r][c].k,path=[[r,c]];const dfs=()=>{if(path.length===3)return true;const[a,b]=path[path.length-1];for(const[i,j]of[[0,1],[0,-1],[-1,0],[1,0],[-1,1],[-1,-1]]){const x=a+i,y=b+j;if(x<0||y<0||x>=R||y>=C||!chainable(x,y)||g[x][y].k!==k||path.some(p=>p[0]===x&&p[1]===y))continue;path.push([x,y]);if(dfs())return true;path.pop()}return false};if(dfs())return path}return null}
 function begin(m,i){mode=m;score=0;chain=[];fx=[];fl=[];parts=[];extraUsed=false;hammer=false;tutPath=null;$('tutTip').hidden=true;
  if(m==='quick'){L=null;gp=null;nc=5;tLeft=60;ice=[];fog=[];shadow=[];seedQ=0;$('hl').textContent='Seconds';$('hint').textContent='Chain of 6 or more: +3 seconds. Close a loop to clear a colour!'}
- else{L=level(i);nc=L.nc;moves=L.mv;gp={col:L.g.col?{...L.g.col}:null,seed:L.g.seed||0};seedQ=Math.max(0,(L.g.seed||0)-(L.lay.seed||[]).length);shadow=L.lay.shadow?L.lay.shadow.map(r=>r.slice()):Array.from({length:7},()=>Array(6).fill(0));ice=L.lay.ice?L.lay.ice.map(r=>r.slice()):[];fog=L.lay.fog?L.lay.fog.map(r=>r.slice()):[];$('hl').textContent='Moves';$('hint').textContent='Level '+i+' · '+chOf(L.ci).n}
- fill();show('game');renderHud();renderBoosts();playing=true;
+ else{L=level(i);nc=L.nc;moves=L.mv+helpMv(i);gp={col:L.g.col?{...L.g.col}:null,seed:L.g.seed||0};seedQ=Math.max(0,(L.g.seed||0)-(L.lay.seed||[]).length);shadow=L.lay.shadow?L.lay.shadow.map(r=>r.slice()):Array.from({length:7},()=>Array(6).fill(0));ice=L.lay.ice?L.lay.ice.map(r=>r.slice()):[];fog=L.lay.fog?L.lay.fog.map(r=>r.slice()):[];$('hl').textContent='Moves';$('hint').textContent='Level '+i+' · '+chOf(L.ci).n}
+ fill();if(m==='level')placeStart();$('game').classList.toggle('boss',m==='level'&&!!L.boss);show('game');renderHud();renderBoosts();playing=true;
  if(m==='level'&&i===1&&!S.tut){tutPath=findTut();if(tutPath)$('tutTip').hidden=false}}
+const helpMv=i=>{const f=(S.fails&&S.fails[i])||0;return f>=3?Math.min(6,(f-2)*2):0};
+const andJ=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const WSB=[[3,'beam'],[5,'bomb'],[7,'moon']];
+const wsBonus=()=>WSB.filter(([n])=>(S.ws||0)>=n).map(x=>x[1]);
+const SPNAME={beam:'a beam',bomb:'a lantern',moon:'a moon'};
+function wsText(){const b=wsBonus(),n=S.ws||0;if(n<1)return'';return`<div class="wsPill">Win streak ${n}${b.length?': you start with '+andJ(b.map(k=>SPNAME[k])):'. Win '+(3-n)+' more for a free beam!'}</div>`}
+function placeStart(){const sp=[...wsBonus()];if(((S.fails&&S.fails[L.i])||0)>=5)sp.push('bomb');for(const k of sp){const cand=[];for(let r=1;r<R;r++)for(let c=0;c<C;c++)if(chainable(r,c)&&!g[r][c].sp)cand.push(g[r][c]);if(!cand.length)break;const o=cand[Math.random()*cand.length|0];o.sp=k;if(k==='beam')o.dir=Math.random()<.5?'h':'v'}
+ if(wsBonus().length)setTimeout(()=>toast('Win streak '+S.ws+'! You start with '+andJ(wsBonus().map(k=>SPNAME[k]))),400)}
+function loseStreak(){if(mode==='level'&&L){S.fails=S.fails||{};S.fails[L.i]=(S.fails[L.i]||0)+1}if(S.ws){S.ws=0}save()}
 function roundDone(){S.rounds++;needAd=S.rounds%3===0;mission('play',1)}
 function checkLevel(){if(goalDone()){playing=false;setTimeout(win,750)}else if(moves<=0){playing=false;setTimeout(fail,750)}}
-function win(){roundDone();const left=moves,bonus=left*150;score+=bonus;const st=left>=3?3:left>=1?2:1,prev=S.stars[L.i]||0;
+function win(){roundDone();S.ws=(S.ws||0)+1;if(S.fails)delete S.fails[L.i];const left=moves,bonus=left*150;score+=bonus;const st=left>=3?3:left>=1?2:1,prev=S.stars[L.i]||0;
  if(st>prev){mission('stars',st-prev);S.stars[L.i]=st}
- let coins=3+st*2,note='';if(S.lvl===L.i){S.lvl=L.i+1;if(L.i%10===0){coins+=50;note='<br><b style="color:var(--gold)">Treasure chest: +50 coins and a free booster!</b>';S.boost.hammer++;S.boost.lantern++}}
+ let coins=3+st*2,note='';if(S.lvl===L.i){S.lvl=L.i+1;if(L.i%10===0){coins+=100;note='<br><b style="color:var(--gold)">Boss beaten! Treasure chest: +100 coins and free boosters!</b>';S.boost.hammer++;S.boost.lantern++;S.boost.shuffle++}}
  const got=drawCards(note.includes('chest')?3:1);addLP(10+st*5);S.coins+=coins;const b=lvlOf(S.xp).l;S.xp+=score;const a=lvlOf(S.xp).l;if(a>b){S.coins+=20*(a-b);note+='<br>Player level '+a+'!'}
  save();hud();pushScore();sfx('win');vib([30,60,30]);
- dlg(`<div class="ribbon mint">Level ${L.i} complete!</div><div class="stars">${[1,2,3].map(n=>starIc(n<=st,64)).join('')}</div><div class="bigScore" style="font-size:54px">${fmt(score)}</div><p class="lead">${left} moves left · bonus ${fmt(bonus)}<br><span class="tagpill" style="margin-top:6px"><span class="coin"></span>+${coins}</span>${note}</p>${cardsHtml(got)}`,
+ dlg(`<div class="ribbon mint">Level ${L.i} complete!</div><div class="stars">${[1,2,3].map(n=>starIc(n<=st,64)).join('')}</div><div class="bigScore" style="font-size:54px">${fmt(score)}</div><p class="lead">${left} moves left · bonus ${fmt(bonus)}${S.ws>=2?'<br><b style="color:#ffb26b">Win streak '+S.ws+'!</b>':''}<br><span class="tagpill" style="margin-top:6px"><span class="coin"></span>+${coins}</span>${note}</p>${cardsHtml(got)}`,
   [L.i<MAXL?{t:'Next level',c:'b-coral big',f:()=>intro(L.i+1)}:{t:'All caught up! '+comingText(),c:'b-gold big',f:openMap},{t:'To map',f:openMap}])}
 function goalLeftText(){const p=[];if(L.g.score&&score<L.g.score)p.push(fmt(L.g.score-score)+' points short');if(gp.col)for(const[k,v]of Object.entries(gp.col))if(v>0)p.push(v+' '+CN[k]+' short');if(L.g.ice&&iceLeft())p.push('Ice left');if(L.g.stone&&stonesLeft())p.push(stonesLeft()+' stones left');if(L.g.web&&websLeft())p.push(websLeft()+' in webs');if(L.g.fog&&fogLeft())p.push(fogLeft()+' fog left');if(L.g.seed&&gp.seed>0)p.push(gp.seed+(gp.seed===1?' seed left':' seeds left'));if(L.g.shadow&&shadowLeft())p.push(shadowLeft()+' shadow left');return p.join(', ')+'.'}
 function fail(){const can=!extraUsed;sfx('lose');vib(80);
- dlg(`<div class="ribbon">Almost!</div><p class="lead">Out of moves. ${goalLeftText()}</p><div class="goalBig">${goalChips(L,true)}</div>`,[
+ dlg(`<div class="ribbon">Almost!</div><p class="lead">Out of moves. ${goalLeftText()}</p><div class="goalBig">${goalChips(L,true)}</div>${S.ws>=2?`<p class="small" style="text-align:center;color:#ffb26b;font-weight:800">If you stop now, you lose your win streak of ${S.ws}.</p>`:''}`,[
   {t:'<svg><use href="#i-ad"/></svg>Watch an ad: 5 more moves',c:'b-mint',off:!can,f:()=>showAd(5,more)},
   {t:'5 more moves for 250 coins',c:'b-gold',off:!can||S.coins<250,f:()=>{S.coins-=250;save();hud();more()}},
-  {t:'Try again',f:()=>{roundDone();save();start('level',L.i)}},
-  {t:'To map',f:()=>{roundDone();save();openMap()}}])}
+  {t:'Try again',f:()=>{roundDone();loseStreak();start('level',L.i)}},
+  {t:'To map',f:()=>{roundDone();loseStreak();openMap()}}])}
 function more(){extraUsed=true;moves+=5;playing=true;renderHud()}
 function endQuick(){playing=false;chain=[];roundDone();earned=Math.floor(score/150);S.coins+=earned;
  if(S.wk!==wkKey()){S.wk=wkKey();S.wkBest=0}
@@ -935,7 +961,7 @@ function endQuick(){playing=false;chain=[];roundDone();earned=Math.floor(score/1
  save();hud();pushScore();sfx('win');$('endScore').textContent=fmt(score);$('endNote').textContent=note;$('earned').textContent=earned;
  const d=$('dbl');d.disabled=earned<1;d.innerHTML='<svg><use href="#i-ad"/></svg>Watch an ad to double';$('jarBtn').disabled=false;$('jarRes').textContent='Tap the jar';
  setTimeout(()=>show('end'),350)}
-$('quit').onclick=()=>{tap();dlg('<div class="ribbon">Leave?</div><p class="lead">Progress in this round won’t be saved.</p>',[{t:'Keep playing',c:'b-coral'},{t:'Leave',f:()=>{playing=false;mode==='level'?openMap():goHome()}}])};
+$('quit').onclick=()=>{tap();dlg('<div class="ribbon">Leave?</div><p class="lead">Progress in this round won’t be saved.'+(mode==='level'&&S.ws>=1?' Your win streak will be lost.':'')+'</p>',[{t:'Keep playing',c:'b-coral'},{t:'Leave',f:()=>{playing=false;if(mode==='level'&&moves<L.mv+helpMv(L.i))loseStreak();mode==='level'?openMap():goHome()}}])};
 function goHome(){show('home');daily();renderMis();hud();renderTiles()}
 function openMap(){show('map');renderMap()}
 function playNext(){tap();if(S.lvl>MAXL){openMap();toast(comingText());return}intro(S.lvl)}
